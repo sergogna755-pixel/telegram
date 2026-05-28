@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>StepTracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+  :root {
+    --bg: #0a0a0f; --surface: #13131a; --card: #1a1a24; --border: #2a2a3a;
+    --accent: #00e5a0; --accent2: #5b5fff; --accent3: #ff6b6b; --accent4: #ffd166;
+    --text: #f0f0f8; --muted: #6b6b8a; --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: 'Manrope', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+
+  .header { padding: 20px 20px 0; display: flex; justify-content: space-between; align-items: center; }
+  .logo { font-family: 'Space Mono', monospace; font-size: 18px; font-weight: 700; color: var(--accent); letter-spacing: -0.5px; }
+  .logo span { color: var(--muted); }
+  .settings-btn { width: 40px; height: 40px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; transition: all 0.2s; }
+  .settings-btn:active { transform: scale(0.93); }
+
+  .nav { display: flex; gap: 8px; padding: 16px 20px; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-btn { flex-shrink: 0; padding: 8px 16px; border-radius: 50px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-family: 'Manrope', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+  .nav-btn.active { background: var(--accent); border-color: var(--accent); color: #000; }
+  .nav-btn:active { transform: scale(0.95); }
+
+  .page { display: none; padding: 0 20px 100px; }
+  .page.active { display: block; }
+
+  .ring-section { margin: 8px 0 20px; display: flex; flex-direction: column; align-items: center; }
+  .ring-wrap { position: relative; width: 200px; height: 200px; }
+  .ring-wrap canvas { width: 200px !important; height: 200px !important; }
+  .ring-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); text-align: center; }
+  .ring-steps { font-family: 'Space Mono', monospace; font-size: 32px; font-weight: 700; color: var(--text); line-height: 1; }
+  .ring-label { font-size: 11px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 1px; }
+  .ring-goal { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  .step-input-section { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  .step-input-section label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; display: block; margin-bottom: 10px; }
+  .step-input-row { display: flex; gap: 10px; align-items: center; }
+  .step-input-row input { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; color: var(--text); font-family: 'Space Mono', monospace; font-size: 18px; font-weight: 700; outline: none; transition: border-color 0.2s; }
+  .step-input-row input:focus { border-color: var(--accent); }
+  .add-btn { background: var(--accent); border: none; border-radius: 12px; padding: 12px 20px; color: #000; font-family: 'Manrope', sans-serif; font-weight: 700; font-size: 14px; cursor: pointer; transition: all 0.2s; }
+  .add-btn:active { transform: scale(0.95); opacity: 0.85; }
+
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; position: relative; overflow: hidden; }
+  .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; border-radius: 2px 2px 0 0; }
+  .stat-card.green::before { background: var(--accent); }
+  .stat-card.blue::before { background: var(--accent2); }
+  .stat-card.red::before { background: var(--accent3); }
+  .stat-card.yellow::before { background: var(--accent4); }
+  .stat-icon { font-size: 22px; margin-bottom: 8px; }
+  .stat-value { font-family: 'Space Mono', monospace; font-size: 22px; font-weight: 700; line-height: 1; margin-bottom: 4px; }
+  .stat-card.green .stat-value { color: var(--accent); }
+  .stat-card.blue .stat-value { color: var(--accent2); }
+  .stat-card.red .stat-value { color: var(--accent3); }
+  .stat-card.yellow .stat-value { color: var(--accent4); }
+  .stat-name { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; }
+
+  .progress-section { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  .progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .progress-title { font-size: 13px; font-weight: 700; color: var(--text); }
+  .progress-pct { font-family: 'Space Mono', monospace; font-size: 13px; color: var(--accent); font-weight: 700; }
+  .progress-bar { height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); border-radius: 99px; transition: width 0.5s cubic-bezier(0.34,1.56,0.64,1); }
+
+  .chart-section { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  .section-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .chart-wrap { height: 140px; }
+
+  /* ===== FLOWER PAGE ===== */
+  .flower-scene {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    margin: 8px 0 16px;
+    padding: 20px 16px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    overflow: hidden;
+    min-height: 320px;
+  }
+  .flower-scene::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: linear-gradient(90deg, #ff6bcb, #ffd166, #00e5a0, #5b5fff);
+  }
+  .flower-bg-dots {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .flower-stage-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .flower-name {
+    font-size: 22px;
+    font-weight: 800;
+    margin-bottom: 4px;
+    background: linear-gradient(135deg, #ff6bcb, #ffd166);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .flower-name.wilted-name {
+    background: linear-gradient(135deg, #888, #555);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  #flowerSvgWrap {
+    width: 200px;
+    height: 240px;
+    position: relative;
+    margin: 10px 0;
+  }
+  #flowerSvgWrap svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* sway animation */
+  @keyframes sway {
+    0%,100% { transform: rotate(-2deg) translateX(0); }
+    50% { transform: rotate(2deg) translateX(2px); }
+  }
+  @keyframes sway-fast {
+    0%,100% { transform: rotate(-4deg); }
+    50% { transform: rotate(4deg); }
+  }
+  @keyframes droop {
+    0%,100% { transform: rotate(0deg); }
+    50% { transform: rotate(-3deg); }
+  }
+  @keyframes float-particle {
+    0% { opacity:0; transform: translateY(0) scale(0); }
+    30% { opacity:1; transform: translateY(-20px) scale(1); }
+    100% { opacity:0; transform: translateY(-60px) scale(0.5); }
+  }
+  @keyframes sparkle {
+    0%,100% { opacity:0; transform: scale(0) rotate(0deg); }
+    50% { opacity:1; transform: scale(1) rotate(180deg); }
+  }
+  @keyframes petal-bloom {
+    from { transform: scale(0) rotate(-30deg); opacity:0; }
+    to { transform: scale(1) rotate(0deg); opacity:1; }
+  }
+  @keyframes breathe {
+    0%,100% { transform: scaleY(1); }
+    50% { transform: scaleY(1.04); }
+  }
+
+  .flower-sway { animation: sway 3s ease-in-out infinite; transform-origin: bottom center; }
+  .flower-sway-fast { animation: sway-fast 1.5s ease-in-out infinite; transform-origin: bottom center; }
+  .petal-bloom { animation: petal-bloom 0.6s cubic-bezier(0.34,1.56,0.64,1) both; }
+  .sparkle-anim { animation: sparkle 2s ease-in-out infinite; }
+
+  /* flower stats row */
+  .flower-stats-row {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    margin-top: 4px;
+  }
+  .flower-stat-pill {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 8px;
+    text-align: center;
+  }
+  .flower-stat-pill .val {
+    font-family: 'Space Mono', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .flower-stat-pill .val.bad { color: var(--accent3); }
+  .flower-stat-pill .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+
+  /* bad days warning */
+  .bad-days-warning {
+    background: rgba(255,107,107,0.1);
+    border: 1px solid rgba(255,107,107,0.3);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--accent3);
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+  .good-days-msg {
+    background: rgba(0,229,160,0.08);
+    border: 1px solid rgba(0,229,160,0.2);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--accent);
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  /* growth progress */
+  .growth-progress-wrap { width: 100%; margin-top: 12px; }
+  .growth-label-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .growth-bar { height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; }
+  .growth-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ff6bcb, #ffd166); transition: width 0.8s cubic-bezier(0.34,1.56,0.64,1); }
+
+  /* stages guide */
+  .stages-guide {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .stage-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .stage-row:last-child { border-bottom: none; }
+  .stage-emoji { font-size: 22px; width: 32px; text-align: center; }
+  .stage-info { flex: 1; }
+  .stage-info-name { font-size: 13px; font-weight: 700; color: var(--text); }
+  .stage-info-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .stage-score { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent); font-weight: 700; }
+
+  /* PROFILE */
+  .profile-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
+  .profile-avatar { width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(135deg, var(--accent2), var(--accent)); display: flex; align-items: center; justify-content: center; font-size: 28px; margin: 0 auto 16px; }
+  .profile-name { text-align: center; font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+  .profile-bmi { text-align: center; font-size: 13px; color: var(--muted); }
+  .profile-bmi span { color: var(--accent); font-weight: 700; }
+  .field-group { margin-bottom: 14px; }
+  .field-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; margin-bottom: 8px; display: block; }
+  .field-row { display: flex; gap: 10px; }
+  .field-input { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; color: var(--text); font-family: 'Manrope', sans-serif; font-size: 15px; font-weight: 600; outline: none; transition: border-color 0.2s; width: 100%; }
+  .field-input:focus { border-color: var(--accent); }
+  .field-unit { background: var(--border); border-radius: 12px; padding: 12px 14px; font-size: 13px; color: var(--muted); font-weight: 700; display: flex; align-items: center; white-space: nowrap; }
+  .save-btn { width: 100%; background: linear-gradient(135deg, var(--accent2), var(--accent)); border: none; border-radius: 14px; padding: 16px; color: #fff; font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 15px; cursor: pointer; transition: all 0.2s; }
+  .save-btn:active { transform: scale(0.97); opacity: 0.9; }
+
+  /* HISTORY */
+  .day-entry { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; }
+  .day-date { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted); min-width: 50px; line-height: 1.4; }
+  .day-bar-wrap { flex: 1; height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; }
+  .day-bar { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
+  .day-steps { font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700; min-width: 55px; text-align: right; }
+  .day-kcal { font-size: 11px; color: var(--accent3); font-weight: 600; min-width: 55px; text-align: right; }
+  .body-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .body-stat { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 10px; text-align: center; }
+  .body-stat-val { font-family: 'Space Mono', monospace; font-size: 18px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+  .body-stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* TOAST */
+  .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--accent); color: #000; padding: 10px 20px; border-radius: 50px; font-weight: 700; font-size: 13px; opacity: 0; transition: all 0.3s; pointer-events: none; white-space: nowrap; z-index: 100; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* BOTTOM NAV */
+  .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border); display: flex; padding: 10px 0 20px; }
+  .bnav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; cursor: pointer; background: none; border: none; color: var(--muted); font-size: 9px; font-family: 'Manrope', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px; transition: color 0.2s; }
+  .bnav-btn.active { color: var(--accent); }
+  .bnav-icon { font-size: 20px; line-height: 1; }
+  .bnav-btn:active { transform: scale(0.9); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">STEP<span>//</span>TRACK</div>
+  <div class="settings-btn" onclick="switchPage('profile')">⚙️</div>
+</div>
+
+<div class="nav">
+  <button class="nav-btn active" onclick="switchNavTab(this,'today')">Сегодня</button>
+  <button class="nav-btn" onclick="switchNavTab(this,'flower')">🌸 Цветок</button>
+  <button class="nav-btn" onclick="switchNavTab(this,'history')">История</button>
+  <button class="nav-btn" onclick="switchNavTab(this,'stats')">Статистика</button>
+</div>
+
+<!-- TODAY PAGE -->
+<div class="page active" id="page-today">
+  <div class="ring-section">
+    <div class="ring-wrap">
+      <canvas id="ringChart"></canvas>
+      <div class="ring-center">
+        <div class="ring-steps" id="ringSteps">0</div>
+        <div class="ring-label">шагов</div>
+      </div>
+    </div>
+    <div class="ring-goal" id="ringGoalText">Цель: 10 000 шагов</div>
+  </div>
+  <div class="step-input-section">
+    <label>➕ Добавить шаги</label>
+    <div class="step-input-row">
+      <input type="number" id="stepInput" placeholder="1000" min="0" inputmode="numeric">
+      <button class="add-btn" onclick="addSteps()">Добавить</button>
+    </div>
+  </div>
+  <div class="stat-grid">
+    <div class="stat-card green"><div class="stat-icon">🔥</div><div class="stat-value" id="kcalVal">0</div><div class="stat-name">Калории</div></div>
+    <div class="stat-card blue"><div class="stat-icon">📏</div><div class="stat-value" id="distVal">0</div><div class="stat-name">км пройдено</div></div>
+    <div class="stat-card red"><div class="stat-icon">⏱️</div><div class="stat-value" id="timeVal">0</div><div class="stat-name">минут</div></div>
+    <div class="stat-card yellow"><div class="stat-icon">⚡</div><div class="stat-value" id="speedVal">0</div><div class="stat-name">шаг/мин</div></div>
+  </div>
+  <div class="progress-section">
+    <div class="progress-header"><span class="progress-title">Прогресс к цели</span><span class="progress-pct" id="progressPct">0%</span></div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  </div>
+  <div class="chart-section">
+    <div class="section-title">📊 Неделя</div>
+    <div class="chart-wrap"><canvas id="weekChart"></canvas></div>
+  </div>
+</div>
+
+<!-- FLOWER PAGE -->
+<div class="page" id="page-flower">
+  <div class="flower-scene">
+    <div class="flower-bg-dots" id="flowerBgDots"></div>
+    <div class="flower-stage-label" id="flowerStageLabel">СТАДИЯ</div>
+    <div class="flower-name" id="flowerName">Мой цветок</div>
+    <div id="flowerSvgWrap"></div>
+    <div class="flower-stats-row">
+      <div class="flower-stat-pill">
+        <div class="val" id="flGrowthVal">0</div>
+        <div class="lbl">Очков роста</div>
+      </div>
+      <div class="flower-stat-pill">
+        <div class="val bad" id="flBadVal">0</div>
+        <div class="lbl">Плохих дней</div>
+      </div>
+      <div class="flower-stat-pill">
+        <div class="val" id="flGoodVal">0</div>
+        <div class="lbl">Хороших дней</div>
+      </div>
+    </div>
+    <div class="growth-progress-wrap">
+      <div class="growth-label-row">
+        <span id="growthCurLabel">текущая стадия</span>
+        <span id="growthNextLabel">следующая</span>
+      </div>
+      <div class="growth-bar"><div class="growth-fill" id="growthFill" style="width:0%"></div></div>
+    </div>
+    <div id="flowerMessage"></div>
+  </div>
+
+  <div class="stages-guide">
+    <div class="section-title">🌱 Как растёт цветок</div>
+    <div class="stage-row"><div class="stage-emoji">🌰</div><div class="stage-info"><div class="stage-info-name">Семя</div><div class="stage-info-desc">Начало пути. Начни ходить!</div></div><div class="stage-score">0 оч.</div></div>
+    <div class="stage-row"><div class="stage-emoji">🌱</div><div class="stage-info"><div class="stage-info-name">Росток</div><div class="stage-info-desc">Первые шаги к цели</div></div><div class="stage-score">1–3 оч.</div></div>
+    <div class="stage-row"><div class="stage-emoji">🌿</div><div class="stage-info"><div class="stage-info-name">Стебель</div><div class="stage-info-desc">Стабильная активность</div></div><div class="stage-score">4–8 оч.</div></div>
+    <div class="stage-row"><div class="stage-emoji">🌼</div><div class="stage-info"><div class="stage-info-name">Бутон</div><div class="stage-info-desc">Цветок почти раскрылся</div></div><div class="stage-score">9–14 оч.</div></div>
+    <div class="stage-row"><div class="stage-emoji">🌸</div><div class="stage-info"><div class="stage-info-name">Цветение</div><div class="stage-info-desc">Регулярная активность</div></div><div class="stage-score">15–22 оч.</div></div>
+    <div class="stage-row"><div class="stage-emoji">🌺</div><div class="stage-info"><div class="stage-info-name">Полный расцвет</div><div class="stage-info-desc">Отличная физическая форма!</div></div><div class="stage-score">23–34 оч.</div></div>
+    <div class="stage-row"><div class="stage-emoji">💐</div><div class="stage-info"><div class="stage-info-name">Легенда</div><div class="stage-info-desc">15k+ шагов, чемпион!</div></div><div class="stage-score">35+ оч.</div></div>
+    <div class="stage-row"><div class="stage-emoji">🥀</div><div class="stage-info"><div class="stage-info-name">Увядание</div><div class="stage-info-desc">5+ дней с менее чем 40% цели</div></div><div class="stage-score" style="color:var(--accent3)">5 плохих дн.</div></div>
+  </div>
+
+  <div class="chart-section" style="margin-bottom:0">
+    <div class="section-title">📈 Очки роста за 14 дней</div>
+    <div class="chart-wrap"><canvas id="growthChart"></canvas></div>
+  </div>
+</div>
+
+<!-- HISTORY PAGE -->
+<div class="page" id="page-history">
+  <div id="historyList" style="margin-top:8px;"></div>
+</div>
+
+<!-- STATS PAGE -->
+<div class="page" id="page-stats">
+  <div style="margin-top:8px;">
+    <div class="body-stats">
+      <div class="body-stat"><div class="body-stat-val" id="bmiVal">—</div><div class="body-stat-label">ИМТ</div></div>
+      <div class="body-stat"><div class="body-stat-val" id="tdeeVal">—</div><div class="body-stat-label">TDEE ккал</div></div>
+      <div class="body-stat"><div class="body-stat-val" id="totalKcalVal">0</div><div class="body-stat-label">Сожжено 7д</div></div>
+    </div>
+    <div class="chart-section">
+      <div class="section-title">🔥 Калории по дням</div>
+      <div class="chart-wrap"><canvas id="kcalChart"></canvas></div>
+    </div>
+    <div class="chart-section">
+      <div class="section-title">🧍 Рекомендации</div>
+      <div id="recommendations" style="font-size:13px;color:var(--muted);line-height:1.7;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- PROFILE PAGE -->
+<div class="page" id="page-profile">
+  <div style="margin-top:8px;">
+    <div class="profile-card">
+      <div class="profile-avatar">🏃</div>
+      <div class="profile-name" id="profileName">Мой профиль</div>
+      <div class="profile-bmi">ИМТ: <span id="profileBmi">—</span></div>
+    </div>
+    <div class="profile-card">
+      <div class="field-group"><span class="field-label">Имя</span><input class="field-input" id="nameInput" type="text" placeholder="Введите имя"></div>
+      <div class="field-group"><span class="field-label">Вес</span><div class="field-row"><input class="field-input" id="weightInput" type="number" placeholder="70" inputmode="decimal"><div class="field-unit">кг</div></div></div>
+      <div class="field-group"><span class="field-label">Рост</span><div class="field-row"><input class="field-input" id="heightInput" type="number" placeholder="175" inputmode="decimal"><div class="field-unit">см</div></div></div>
+      <div class="field-group"><span class="field-label">Возраст</span><div class="field-row"><input class="field-input" id="ageInput" type="number" placeholder="25" inputmode="numeric"><div class="field-unit">лет</div></div></div>
+      <div class="field-group"><span class="field-label">Пол</span><div class="field-row" style="gap:8px;"><button class="nav-btn active" id="genderM" onclick="setGender('male',this)">👨 Муж</button><button class="nav-btn" id="genderF" onclick="setGender('female',this)">👩 Жен</button></div></div>
+      <div class="field-group"><span class="field-label">Цель (шагов/день)</span><div class="field-row"><input class="field-input" id="goalInput" type="number" placeholder="10000" inputmode="numeric"><div class="field-unit">шаг</div></div></div>
+      <button class="save-btn" onclick="saveProfile()">💾 Сохранить профиль</button>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-nav">
+  <button class="bnav-btn active" id="bnav-today" onclick="switchPage('today')"><span class="bnav-icon">🏠</span>Главная</button>
+  <button class="bnav-btn" id="bnav-flower" onclick="switchPage('flower')"><span class="bnav-icon">🌸</span>Цветок</button>
+  <button class="bnav-btn" id="bnav-history" onclick="switchPage('history')"><span class="bnav-icon">📅</span>История</button>
+  <button class="bnav-btn" id="bnav-stats" onclick="switchPage('stats')"><span class="bnav-icon">📊</span>Статистика</button>
+  <button class="bnav-btn" id="bnav-profile" onclick="switchPage('profile')"><span class="bnav-icon">👤</span>Профиль</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== STATE =====
+let state = loadState();
+function loadState() {
+  const def = { name:'', weight:70, height:175, age:25, gender:'male', goal:10000, todaySteps:0, history:[] };
+  try { const s = localStorage.getItem('steptracker_v3'); return s ? {...def,...JSON.parse(s)} : def; } catch { return def; }
+}
+function saveState() { localStorage.setItem('steptracker_v3', JSON.stringify(state)); }
+function getToday() { return new Date().toISOString().slice(0,10); }
+
+// ===== CALCS =====
+function calcKcal(steps) { return Math.round(steps * (state.weight||70) * 0.00035 * 1.2); }
+function calcDist(steps) { return (steps * (state.height||175) * 0.414 / 100 / 1000).toFixed(2); }
+function calcTime(steps) { return Math.round(steps / 100); }
+function calcBMI() { const w=state.weight,h=state.height; if(!w||!h) return null; return (w/Math.pow(h/100,2)).toFixed(1); }
+function calcTDEE() {
+  const {weight:w,height:h,age,gender}=state;
+  if(!w||!h||!age) return null;
+  const bmr = gender==='male' ? 10*w+6.25*h-5*age+5 : 10*w+6.25*h-5*age-161;
+  return Math.round(bmr*1.55);
+}
+function bmiCategory(bmi) {
+  const b=parseFloat(bmi);
+  if(b<18.5) return 'Недовес'; if(b<25) return 'Норма ✅'; if(b<30) return 'Избыток'; return 'Ожирение';
+}
+
+// ===== FLOWER SYSTEM =====
+const STAGES = [
+  { id:'seed',    name:'Семя',          emoji:'🌰', minGrowth:0,  maxGrowth:1  },
+  { id:'sprout',  name:'Росток',        emoji:'🌱', minGrowth:1,  maxGrowth:4  },
+  { id:'stem',    name:'Стебель',       emoji:'🌿', minGrowth:4,  maxGrowth:9  },
+  { id:'bud',     name:'Бутон',         emoji:'🌼', minGrowth:9,  maxGrowth:15 },
+  { id:'bloom',   name:'Цветение',      emoji:'🌸', minGrowth:15, maxGrowth:23 },
+  { id:'full',    name:'Полный расцвет',emoji:'🌺', minGrowth:23, maxGrowth:35 },
+  { id:'mega',    name:'Легенда',       emoji:'💐', minGrowth:35, maxGrowth:999},
+  { id:'wilted',  name:'Увядший цветок',emoji:'🥀', minGrowth:0,  maxGrowth:999},
+];
+
+function calcFlowerState() {
+  const goal = state.goal || 10000;
+  let growth = 0, badDays = 0, goodDays = 0;
+  state.history.forEach(entry => {
+    const s = entry.steps;
+    if (s >= goal * 1.5)      { growth += 3; goodDays++; }
+    else if (s >= goal)        { growth += 2; goodDays++; }
+    else if (s >= goal * 0.7)  { /* 70–100%: hold, no change */ }
+    else if (s < goal * 0.4)   { badDays++; } // below 40% = bad day
+    // 40–70% zone: no penalty, no growth
+  });
+  const wilted = badDays >= 5;
+  let stage;
+  if (wilted) {
+    stage = STAGES.find(s => s.id === 'wilted');
+  } else {
+    stage = STAGES.slice(0,-1).reverse().find(s => growth >= s.minGrowth) || STAGES[0];
+  }
+  return { growth, badDays, goodDays, stage, wilted };
+}
+
+function getGrowthProgress(fs) {
+  if (fs.wilted) return { pct: 100, cur: 'Увядший', next: '—' };
+  const st = fs.stage;
+  const range = st.maxGrowth - st.minGrowth;
+  const within = fs.growth - st.minGrowth;
+  const pct = Math.min(100, Math.round(within / range * 100));
+  const nextStage = STAGES[STAGES.indexOf(st) + 1];
+  return {
+    pct,
+    cur: st.name,
+    next: nextStage ? nextStage.name : '— Максимум!'
+  };
+}
+
+// ===== FLOWER SVG GENERATOR =====
+function buildFlowerSVG(stage, growth) {
+  const W=200, H=240;
+  const cx=100;
+  // pot
+  const potSvg = `
+    <polygon points="55,${H-10} 145,${H-10} 135,${H-50} 65,${H-50}" fill="#3a2a1a" rx="4"/>
+    <rect x="58" y="${H-56}" width="84" height="10" rx="5" fill="#4a3520"/>
+    <ellipse cx="${cx}" cy="${H-50}" rx="42" ry="7" fill="#2a4a1a" opacity="0.9"/>
+    <ellipse cx="${cx}" cy="${H-50}" rx="36" ry="5" fill="#1e3a14" opacity="0.7"/>
+  `;
+
+  if (stage === 'seed') {
+    return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+      ${potSvg}
+      <ellipse cx="${cx}" cy="${H-52}" rx="8" ry="5" fill="#7a5a2a"/>
+    </svg>`;
+  }
+
+  // Stem heights per stage
+  const stemH = { sprout:30, stem:70, bud:100, bloom:130, full:150, mega:165, wilted:110 };
+  const sh = stemH[stage] || 80;
+  const stemTop = H - 50 - sh;
+  const midX = cx + (stage==='wilted' ? -8 : 5);
+
+  // Stem bezier
+  const stemColor = stage === 'wilted' ? '#5a4a2a' : '#2a7a1a';
+  const stemSvg = `
+    <path d="M${cx},${H-50} Q${midX},${(H-50+stemTop)/2} ${cx},${stemTop}" 
+      stroke="${stemColor}" stroke-width="${stage==='mega'?5:stage==='full'?4:3}" 
+      fill="none" stroke-linecap="round"/>
+  `;
+
+  // Leaves
+  let leavesSvg = '';
+  if (stage !== 'seed' && stage !== 'sprout') {
+    const leafY = H - 50 - sh * 0.4;
+    const lc = stage === 'wilted' ? '#4a4a2a' : '#1a8a0a';
+    leavesSvg = `
+      <ellipse cx="${cx-22}" cy="${leafY}" rx="18" ry="8" fill="${lc}" transform="rotate(-30,${cx-22},${leafY})"/>
+      <ellipse cx="${cx+22}" cy="${leafY-5}" rx="18" ry="8" fill="${lc}" transform="rotate(30,${cx+22},${leafY-5})"/>
+    `;
+    if (stage === 'full' || stage === 'mega') {
+      const leafY2 = H - 50 - sh * 0.65;
+      leavesSvg += `
+        <ellipse cx="${cx-18}" cy="${leafY2}" rx="14" ry="7" fill="${lc}" transform="rotate(-25,${cx-18},${leafY2})"/>
+        <ellipse cx="${cx+18}" cy="${leafY2-4}" rx="14" ry="7" fill="${lc}" transform="rotate(25,${cx+18},${leafY2-4})"/>
+      `;
+    }
+  }
+
+  // Flower head
+  let flowerHeadSvg = '';
+  const fy = stemTop;
+
+  if (stage === 'sprout') {
+    flowerHeadSvg = `<ellipse cx="${cx}" cy="${fy}" rx="5" ry="8" fill="#2a8a1a"/>`;
+  } else if (stage === 'stem') {
+    flowerHeadSvg = `<ellipse cx="${cx}" cy="${fy}" rx="7" ry="10" fill="#1a7a10"/>`;
+  } else if (stage === 'bud') {
+    flowerHeadSvg = `
+      <ellipse cx="${cx}" cy="${fy}" rx="11" ry="16" fill="#e855a0"/>
+      <ellipse cx="${cx}" cy="${fy+2}" rx="8" ry="12" fill="#ff6bbf"/>
+    `;
+  } else if (stage === 'wilted') {
+    // drooping wilted flower
+    const wfx = cx - 15, wfy = fy + 25;
+    flowerHeadSvg = `
+      <g transform="rotate(40, ${cx}, ${fy-10})">
+        ${buildPetals(cx, fy, 5, 18, 10, '#888','#666', 0.6)}
+        <circle cx="${cx}" cy="${fy}" r="10" fill="#5a4a2a"/>
+        <circle cx="${cx}" cy="${fy}" r="5" fill="#4a3a1a"/>
+      </g>
+    `;
+  } else {
+    // bloom, full, mega
+    const petalCounts = { bloom:6, full:8, mega:12 };
+    const petalSizes  = { bloom:[22,12], full:[28,15], mega:[34,18] };
+    const colors1 = { bloom:'#ff6bcb', full:'#ff4ba0', mega:'#ff2d8a' };
+    const colors2 = { bloom:'#ffb3e6', full:'#ff85c8', mega:'#ff5ab8' };
+    const n = petalCounts[stage];
+    const [pr, pw] = petalSizes[stage];
+    const c1 = colors1[stage], c2 = colors2[stage];
+
+    if (stage === 'mega') {
+      // outer ring of petals
+      flowerHeadSvg += buildPetals(cx, fy, 12, pr+10, pw+4, '#ffd166','#ffbc00', 1);
+    }
+    flowerHeadSvg += buildPetals(cx, fy, n, pr, pw, c1, c2, 1);
+    const centerR = { bloom:12, full:14, mega:18 };
+    const cr = centerR[stage];
+    flowerHeadSvg += `
+      <circle cx="${cx}" cy="${fy}" r="${cr}" fill="#ffd166"/>
+      <circle cx="${cx}" cy="${fy}" r="${cr*0.55}" fill="#ffbc00"/>
+    `;
+    // dots on center
+    for (let i=0;i<6;i++) {
+      const angle = i/6*Math.PI*2;
+      const dx = cx + Math.cos(angle)*cr*0.7;
+      const dy = fy + Math.sin(angle)*cr*0.7;
+      flowerHeadSvg += `<circle cx="${dx}" cy="${dy}" r="1.5" fill="#ff8c00"/>`;
+    }
+    if (stage === 'mega') {
+      // sparkles
+      const sparklePts = [[cx-50,fy-30],[cx+48,fy-25],[cx-35,fy+35],[cx+40,fy+30],[cx,fy-55]];
+      sparklePts.forEach(([sx,sy],i) => {
+        flowerHeadSvg += buildSparkle(sx, sy, 6+i%3*2, '#ffd166', i*0.3);
+      });
+    }
+  }
+
+  // animation group
+  const animClass = stage==='wilted' ? 'flower-sway-fast' : stage==='seed'||stage==='sprout' ? '' : 'flower-sway';
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    ${potSvg}
+    <g class="${animClass}">
+      ${stemSvg}
+      ${leavesSvg}
+      ${flowerHeadSvg}
+    </g>
+  </svg>`;
+}
+
+function buildPetals(cx, cy, n, r, pw, c1, c2, opacity) {
+  let s = '';
+  for (let i=0; i<n; i++) {
+    const angle = (i/n)*Math.PI*2 - Math.PI/2;
+    const px = cx + Math.cos(angle)*r;
+    const py = cy + Math.sin(angle)*r;
+    s += `<ellipse cx="${px}" cy="${py}" rx="${pw/2}" ry="${r*0.55}" 
+      fill="${i%2===0?c1:c2}" opacity="${opacity}"
+      transform="rotate(${(angle*180/Math.PI)+90}, ${px}, ${py})"/>`;
+  }
+  return s;
+}
+
+function buildSparkle(x, y, size, color, delay) {
+  return `<g transform="translate(${x},${y})">
+    <line x1="0" y1="-${size}" x2="0" y2="${size}" stroke="${color}" stroke-width="1.5" opacity="0.8"/>
+    <line x1="-${size}" y1="0" x2="${size}" y2="0" stroke="${color}" stroke-width="1.5" opacity="0.8"/>
+    <line x1="-${size*.7}" y1="-${size*.7}" x2="${size*.7}" y2="${size*.7}" stroke="${color}" stroke-width="1" opacity="0.5"/>
+    <line x1="${size*.7}" y1="-${size*.7}" x2="-${size*.7}" y2="${size*.7}" stroke="${color}" stroke-width="1" opacity="0.5"/>
+  </g>`;
+}
+
+// background floating particles for mega stage
+function updateFlowerBg(stage) {
+  const el = document.getElementById('flowerBgDots');
+  if (stage === 'mega') {
+    let html = '';
+    for (let i=0; i<12; i++) {
+      const x = 5 + Math.random()*90;
+      const y = 10 + Math.random()*80;
+      const delay = Math.random()*3;
+      const dur = 2 + Math.random()*2;
+      const colors = ['#ffd166','#ff6bcb','#00e5a0','#5b5fff'];
+      const c = colors[i%colors.length];
+      html += `<div style="position:absolute;left:${x}%;top:${y}%;width:6px;height:6px;border-radius:50%;background:${c};opacity:0;animation:float-particle ${dur}s ease-out ${delay}s infinite;"></div>`;
+    }
+    el.innerHTML = html;
+  } else {
+    el.innerHTML = '';
+  }
+}
+
+let growthChartInst;
+function updateFlowerUI() {
+  const fs = calcFlowerState();
+  const prog = getGrowthProgress(fs);
+
+  document.getElementById('flowerStageLabel').textContent = fs.stage.emoji + ' ' + fs.stage.id.toUpperCase();
+  const nameEl = document.getElementById('flowerName');
+  nameEl.textContent = fs.stage.name;
+  nameEl.className = 'flower-name' + (fs.wilted ? ' wilted-name' : '');
+
+  document.getElementById('flGrowthVal').textContent = fs.growth;
+  document.getElementById('flBadVal').textContent = fs.badDays;
+  document.getElementById('flGoodVal').textContent = fs.goodDays;
+  document.getElementById('growthFill').style.width = prog.pct + '%';
+  document.getElementById('growthCurLabel').textContent = prog.cur;
+  document.getElementById('growthNextLabel').textContent = prog.next;
+
+  // Flower SVG
+  document.getElementById('flowerSvgWrap').innerHTML = buildFlowerSVG(fs.stage.id, fs.growth);
+  updateFlowerBg(fs.stage.id);
+
+  // Message
+  const msgEl = document.getElementById('flowerMessage');
+  if (fs.wilted) {
+    msgEl.innerHTML = `<div class="bad-days-warning">🥀 Твой цветок завял. Ходи каждый день — и он возродится!</div>`;
+  } else if (fs.badDays > 0) {
+    const left = 5 - fs.badDays;
+    msgEl.innerHTML = `<div class="bad-days-warning">⚠️ Ещё ${left} плохих дня и цветок завянет!</div>`;
+  } else if (fs.stage.id === 'mega') {
+    msgEl.innerHTML = `<div class="good-days-msg">✨ Ты легенда! Цветок достиг максимума!</div>`;
+  } else if (fs.goodDays > 0) {
+    msgEl.innerHTML = `<div class="good-days-msg">🌟 Отличная работа! Продолжай в том же духе!</div>`;
+  } else {
+    msgEl.innerHTML = `<div class="good-days-msg">💪 Достигай цель каждый день и цветок расцветёт!</div>`;
+  }
+
+  // Growth chart (14 days)
+  const last14 = getLast14();
+  const goal = state.goal || 10000;
+  const pointColors = last14.map(d => {
+    if (d.steps >= goal*1.5) return '#ffd166';
+    if (d.steps >= goal) return '#00e5a0';
+    if (d.steps >= goal*0.4) return '#5b5fff';
+    return '#ff6b6b';
+  });
+  if (growthChartInst) growthChartInst.destroy();
+  growthChartInst = new Chart(document.getElementById('growthChart'), {
+    type: 'bar',
+    data: {
+      labels: last14.map(d => d.label),
+      datasets: [{
+        data: last14.map(d => d.steps),
+        backgroundColor: pointColors,
+        borderRadius: 5, borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display:false }, ticks: { color:'#6b6b8a', font:{size:9} } },
+        y: {
+          grid: { color:'#1a1a24' },
+          ticks: { color:'#6b6b8a', font:{size:9}, maxTicksLimit:4 },
+          beginAtZero: true
+        }
+      }
+    }
+  });
+}
+
+function getLast14() {
+  const result = [];
+  const days = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+  for (let i=13; i>=0; i--) {
+    const d = new Date(); d.setDate(d.getDate()-i);
+    const dateStr = d.toISOString().slice(0,10);
+    const entry = state.history.find(h=>h.date===dateStr);
+    result.push({ label: i%2===0 ? days[d.getDay()] : '', steps: entry ? entry.steps : 0 });
+  }
+  return result;
+}
+
+// ===== TODAY UI =====
+let ringChartInst, weekChartInst, kcalChartInst;
+function updateTodayUI() {
+  const s = state.todaySteps, goal = state.goal||10000;
+  const kcal=calcKcal(s), dist=calcDist(s), time=calcTime(s), speed=time>0?Math.round(s/time):0;
+  const pct=Math.min(100,Math.round(s/goal*100));
+  document.getElementById('ringSteps').textContent = s.toLocaleString('ru');
+  document.getElementById('ringGoalText').textContent = `Цель: ${goal.toLocaleString('ru')} шагов`;
+  document.getElementById('kcalVal').textContent = kcal;
+  document.getElementById('distVal').textContent = dist;
+  document.getElementById('timeVal').textContent = time;
+  document.getElementById('speedVal').textContent = speed;
+  document.getElementById('progressPct').textContent = pct+'%';
+  document.getElementById('progressFill').style.width = pct+'%';
+  const remaining = Math.max(0, goal-s);
+  if (ringChartInst) ringChartInst.destroy();
+  ringChartInst = new Chart(document.getElementById('ringChart'), {
+    type: 'doughnut',
+    data: { datasets: [{ data:[s,remaining], backgroundColor:['#00e5a0','#1a1a24'], borderWidth:0, borderRadius:6 }] },
+    options: { cutout:'76%', responsive:false, animation:{animateRotate:true,duration:700}, plugins:{legend:{display:false},tooltip:{enabled:false}} }
+  });
+  const last7 = getLast7();
+  if (weekChartInst) weekChartInst.destroy();
+  weekChartInst = new Chart(document.getElementById('weekChart'), {
+    type: 'bar',
+    data: {
+      labels: last7.map(d=>d.label),
+      datasets: [{ data:last7.map(d=>d.steps), backgroundColor:last7.map((_,i)=>i===6?'#00e5a0':'#2a2a3a'), borderRadius:6, borderSkipped:false }]
+    },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales: { x:{grid:{display:false},ticks:{color:'#6b6b8a',font:{size:10}}}, y:{grid:{color:'#1a1a24'},ticks:{color:'#6b6b8a',font:{size:10},maxTicksLimit:4},beginAtZero:true} } }
+  });
+}
+
+function getLast7() {
+  const result=[], days=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+  for (let i=6;i>=0;i--) {
+    const d=new Date(); d.setDate(d.getDate()-i);
+    const dateStr=d.toISOString().slice(0,10);
+    const entry=state.history.find(h=>h.date===dateStr);
+    result.push({label:days[d.getDay()],steps:entry?entry.steps:0,date:dateStr});
+  }
+  return result;
+}
+
+function updateHistoryUI() {
+  const list=document.getElementById('historyList');
+  const sorted=[...state.history].sort((a,b)=>b.date.localeCompare(a.date));
+  if (sorted.length===0) { list.innerHTML='<p style="color:var(--muted);text-align:center;padding:30px 0;font-size:14px;">Нет записей. Начните ходить! 🚶</p>'; return; }
+  const goal=state.goal||10000;
+  list.innerHTML=sorted.map(entry=>{
+    const pct=Math.min(100,entry.steps/goal*100);
+    const d=new Date(entry.date);
+    const months=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+    const label=`${d.getDate()}<br>${months[d.getMonth()]}`;
+    const color=entry.steps>=goal?'#00e5a0':entry.steps>=goal*0.7?'#ffd166':'#5b5fff';
+    return `<div class="day-entry"><div class="day-date">${label}</div><div class="day-bar-wrap"><div class="day-bar" style="width:${pct}%;background:${color}"></div></div><div class="day-steps">${entry.steps.toLocaleString('ru')}</div><div class="day-kcal">${entry.kcal} кк</div></div>`;
+  }).join('');
+}
+
+function updateStatsUI() {
+  const bmi=calcBMI(), tdee=calcTDEE();
+  document.getElementById('bmiVal').textContent=bmi||'—';
+  document.getElementById('tdeeVal').textContent=tdee||'—';
+  const last7=getLast7();
+  document.getElementById('totalKcalVal').textContent=last7.reduce((s,d)=>s+calcKcal(d.steps),0);
+  if (kcalChartInst) kcalChartInst.destroy();
+  kcalChartInst = new Chart(document.getElementById('kcalChart'), {
+    type:'line',
+    data:{labels:last7.map(d=>d.label),datasets:[{data:last7.map(d=>calcKcal(d.steps)),borderColor:'#ff6b6b',backgroundColor:'rgba(255,107,107,0.12)',fill:true,tension:0.4,pointBackgroundColor:'#ff6b6b',pointRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#6b6b8a',font:{size:10}}},y:{grid:{color:'#1a1a24'},ticks:{color:'#6b6b8a',font:{size:10},maxTicksLimit:4},beginAtZero:true}}}
+  });
+  const recs=[];
+  if(bmi){const b=parseFloat(bmi);recs.push(`• ИМТ <b style="color:var(--accent)">${bmi}</b> — ${bmiCategory(bmi)}`);if(b<18.5)recs.push('• Рекомендуется увеличить калорийность питания');else if(b>=25)recs.push('• Рекомендуется дефицит калорий ~300–500 ккал/день');}
+  if(tdee)recs.push(`• Суточная норма калорий (TDEE): <b style="color:var(--accent4)">${tdee} ккал</b>`);
+  const avg=Math.round(last7.reduce((s,d)=>s+d.steps,0)/7);
+  recs.push(`• Среднее за 7 дней: <b style="color:var(--accent2)">${avg.toLocaleString('ru')}</b> шагов`);
+  if(avg<8000)recs.push('• Старайтесь ходить минимум 8 000 шагов в день');else recs.push('• Отличная активность! Поддерживайте темп 💪');
+  document.getElementById('recommendations').innerHTML=recs.join('<br>');
+}
+
+function updateProfileUI() {
+  document.getElementById('nameInput').value=state.name||'';
+  document.getElementById('weightInput').value=state.weight||'';
+  document.getElementById('heightInput').value=state.height||'';
+  document.getElementById('ageInput').value=state.age||'';
+  document.getElementById('goalInput').value=state.goal||10000;
+  document.getElementById('profileName').textContent=state.name||'Мой профиль';
+  const bmi=calcBMI();
+  document.getElementById('profileBmi').textContent=bmi?`${bmi} (${bmiCategory(bmi)})`:'—';
+  setGender(state.gender,null);
+}
+
+// ===== ACTIONS =====
+function addSteps() {
+  const input=document.getElementById('stepInput');
+  const val=parseInt(input.value);
+  if(!val||val<=0){showToast('Введите количество шагов');return;}
+  state.todaySteps+=val;
+  const today=getToday();
+  let entry=state.history.find(h=>h.date===today);
+  if(!entry){entry={date:today,steps:0,kcal:0};state.history.push(entry);}
+  entry.steps=state.todaySteps;
+  entry.kcal=calcKcal(state.todaySteps);
+  saveState();
+  updateTodayUI();
+  input.value='';
+  const goal=state.goal||10000;
+  if(state.todaySteps>=goal*1.5) showToast('🔥 Суперрезультат! +3 очка цветку!');
+  else if(state.todaySteps>=goal) showToast('✅ Цель достигнута! +2 очка цветку!');
+  else showToast(`+${val.toLocaleString('ru')} шагов добавлено`);
+}
+
+function saveProfile() {
+  state.name=document.getElementById('nameInput').value;
+  state.weight=parseFloat(document.getElementById('weightInput').value)||70;
+  state.height=parseFloat(document.getElementById('heightInput').value)||175;
+  state.age=parseInt(document.getElementById('ageInput').value)||25;
+  state.goal=parseInt(document.getElementById('goalInput').value)||10000;
+  saveState();updateProfileUI();updateTodayUI();showToast('Профиль сохранён ✓');
+}
+
+function setGender(g,btn) {
+  state.gender=g;
+  document.getElementById('genderM').classList.toggle('active',g==='male');
+  document.getElementById('genderF').classList.toggle('active',g==='female');
+}
+
+// ===== NAV =====
+const NAV_PAGES=['today','flower','history','stats'];
+function switchPage(page) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  document.querySelectorAll('.bnav-btn').forEach(b=>b.classList.remove('active'));
+  const bnavEl=document.getElementById('bnav-'+page);
+  if(bnavEl)bnavEl.classList.add('active');
+  if(page==='history')updateHistoryUI();
+  if(page==='stats')updateStatsUI();
+  if(page==='profile')updateProfileUI();
+  if(page==='flower')updateFlowerUI();
+  document.querySelectorAll('.nav-btn').forEach((b,i)=>{b.classList.toggle('active',NAV_PAGES[i]===page);});
+}
+
+function switchNavTab(btn,page) {
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  switchPage(page);
+}
+
+function showToast(msg) {
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2400);
+}
+
+// ===== INIT =====
+const todayEntry=state.history.find(h=>h.date===getToday());
+if(todayEntry)state.todaySteps=todayEntry.steps;else state.todaySteps=0;
+updateTodayUI();
+updateProfileUI();
+document.getElementById('stepInput').addEventListener('keydown',e=>{if(e.key==='Enter')addSteps();});
+</script>
+</body>
+</html>
